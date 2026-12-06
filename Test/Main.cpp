@@ -1,6 +1,7 @@
 // AutoDeEss offline tests (not shipped).
 //   AutoDeEssTest <outdir> [only]          every test; UI snapshots go to <outdir>
 //   AutoDeEssTest ui <outdir>              UI snapshots only
+//   AutoDeEssTest promo3d <outdir> <vocal.wav> <bpm>   the take for the Blender 3D promo (frames + audio + layout.json)
 //   AutoDeEssTest render <in.wav> <out.wav> <amount %> [wide 0/1]   render a file (A/B material; latency removed)
 // Real sources: AUTODEESS_SOURCES = a folder of vocal WAVs (Splice / pack audio, never committed).
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -8,6 +9,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include "LicenceTests.h"
+#include "Promo3D.h"
 #include <atomic>
 #include <cstdio>
 #include <new>
@@ -367,11 +369,56 @@ static int renderFile (const juce::File& in, const juce::File& out, float amount
     return 0;
 }
 
+// ── 3D promo take (Blender): every change a real press or dial turn on the real editor ──
+//   AutoDeEssTest promo3d <outdir> <vocal.wav> <bpm>
+// A bright vocal at AMOUNT 0; AMOUNT up (AUTO finds the band); HEAR ESSES on/off; ORIGINAL A/B; tail.
+static int promo3dTake (char** argv)
+{
+    const juce::File od { juce::String (argv[2]) };
+    double rate = 48000.0;
+    auto src = promo3d::load (juce::File (juce::String::fromUTF8 (argv[3])), rate);
+    const double bpm = juce::String (argv[4]).getDoubleValue();
+    if (src.getNumSamples() == 0 || bpm <= 0.0) return 1;
+    SR = rate;
+    const double bar = 240.0 / bpm;
+    const double amtAt = 1.0 * bar, hearAt = 3.0 * bar, hearOffAt = 4.0 * bar, origAt = 5.0 * bar, withAt = 6.0 * bar;
+    const double stopAt = 6.5 * bar, seconds = stopAt + 3.4;
+    const int len = (int) std::ceil ((seconds + 1.0) * rate);
+    auto input = promo3d::loopTo (src, len);
+
+    auto pp = makeProc (hz::LicenceInfo::pro, rate, 256);
+    auto& p = *pp;
+    setParam (p, "amount", 0.0f);
+    promo3d::Head head; head.bpm = bpm;
+    p.setPlayHead (&head);
+    run (p, src, juce::jmin (src.getNumSamples(), (int) (6.0 * rate)), 256);   // it has heard the take once (like a host)
+    std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+
+    promo3d::Job job;
+    job.proc = &p; job.editor = ed.get(); job.input = &input; job.sr = rate; job.block = 256; job.bpm = bpm;
+    job.seconds = seconds; job.stopAt = stopAt;
+    job.accent = juce::Colour (0xffb58cff);
+    job.outDir = od;
+    auto* amount = promo3d::findKnob (*ed, p, "amount");
+    auto* hear = promo3d::find (*ed, "HEAR ESSES");
+    auto* orig = promo3d::find (*ed, "ORIGINAL");
+    if (amount == nullptr || hear == nullptr || orig == nullptr) { std::printf ("promo3d: AMOUNT / HEAR ESSES / ORIGINAL not found\n"); return 1; }
+    job.events.push_back ({ 0.0, nullptr, 0, 0, "A bright vocal. AMOUNT at 0." });
+    job.events.push_back ({ amtAt, amount, 50.0, 1.4, "AMOUNT up. It finds the esses by itself." });
+    job.events.push_back ({ hearAt, hear, 0, 0, "HEAR ESSES: only what it takes out." });
+    job.events.push_back ({ hearOffAt, hear, 0, 0, "Back to the vocal. Softer esses." });
+    job.events.push_back ({ origAt, orig, 0, 0, "ORIGINAL: without it. Sharp." });
+    job.events.push_back ({ withAt, orig, 0, 0, "With it. The rest is untouched." });
+    job.atBlock = [&] (juce::int64 pos) { head.ppq = (double) pos / rate * bpm / 60.0; head.samples = pos; };
+    return promo3d::run (job) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
     const juce::String mode = argc > 1 ? juce::String (argv[1]) : juce::String();
     const juce::File srcDir (hztest::env ("AUTODEESS_SOURCES").isNotEmpty() ? hztest::env ("AUTODEESS_SOURCES") : juce::String ("/nonexistent"));
+    if (mode == "promo3d" && argc > 4) return promo3dTake (argv);
     if (mode == "render" && argc > 4)
         return renderFile (juce::File (juce::String::fromUTF8 (argv[2])), juce::File (juce::String::fromUTF8 (argv[3])), (float) juce::String (argv[4]).getDoubleValue(),
                            argc > 5 && juce::String (argv[5]) == "1");
