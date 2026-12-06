@@ -9,7 +9,7 @@ How it works (`Source/DeEssEngine.h`):
 - **Audio.** A 5 ms lookahead, then a dynamic bell at the band (Q 0.9), the same gain on both channels. With WIDE, the whole top dips instead. With no reduction it's a wire.
 - **HEAR ESSES** plays exactly what is taken out. **ORIGINAL** plays the input with the same delay.
 
-Free vs upgrade lives in `Source/Features.h` (`ade::gate`). Free: AMOUNT, AUTO, HEAR ESSES, ORIGINAL. Upgrade: setting the band yourself, and WIDE. The licence product id is `autodeess` (not on the server allowlist yet).
+Free vs upgrade lives in `Source/Features.h` (`ade::gate`). Free: AMOUNT, AUTO, HEAR ESSES, ORIGINAL. Upgrade: setting the band yourself, and WIDE. The licence product id is `autodeess`.
 
 Copyright (c) 2026 99 Hertz Limited
 
